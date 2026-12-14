@@ -9,7 +9,8 @@
 
 | 我想要 | 用这个 | 模型名（填到客户端） |
 | --- | --- | --- |
-| **最新、最快、超长上下文**（推荐） | `08_serve_qwen4.ipynb` | `qwen4-35b` |
+| **最快**（只能用 G4） | `11_serve_qwen4_basalt.ipynb` | `qwen4-35b` |
+| **质量最好**（G4 / H100 都行） | `09_serve_qwen4_dflash2.ipynb` | `qwen4-35b` |
 | 聊天 + **生图** | `07_serve_qwen4_h3image.ipynb` | `qwen4-35b`（生图见第 5 节） |
 | 多人同时用 | `03_serve_flash_next.ipynb` | `qwen3.8-flash-next` |
 | 其他组合 | 见第 6 节「全部 notebook」 | |
@@ -24,9 +25,23 @@
 
 直接跳到第 3 节。每次开机会得到一个**临时地址**（`xxx.trycloudflare.com`）和一个随机 key，notebook 会打印出来，每次都不一样，需要重新填到客户端。
 
-### 方式 B：配自己的固定域名和 key（推荐，全程网页操作）
+### 方式 B：配自己的固定域名和 key —— 一条命令（Mac / Linux，推荐）
 
 需要：一个**已经托管在 Cloudflare 的域名**（在 Cloudflare 添加网站，按提示把域名的 DNS 服务器改成 Cloudflare 的即可）。
+
+打开「终端」，粘贴下面这一行回车，按提示输入想要的地址（如 `llm.example.com`）：
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scripts/setup_tunnel.sh)
+```
+
+它会自动安装 Cloudflare 的工具、打开浏览器让你登录 Cloudflare（选中你的域名点 Authorize），然后建好隧道、生成 key，
+最后打印三项内容——照着填进 Colab 的 Secrets（见下面方式 C 的第 3 步）就完成了。
+这三项也会存一份在 `~/.colab-llm-secrets.txt`，以后忘了可以再看。
+
+### 方式 C：配自己的固定域名和 key —— 全程网页操作（Windows 也能用）
+
+同样需要一个托管在 Cloudflare 的域名。
 
 **第 1 步：在 Cloudflare 建一条隧道**
 
@@ -58,7 +73,7 @@
 
 3. Secrets 跟着你的 Google 账号走，所有 notebook 都能用。**每个 notebook 第一次运行时会弹窗问是否允许访问 Secrets，点「授予访问权限」**（或在钥匙面板里把对应项的「笔记本访问权限」打开）。
 
-做完这三步，以后每次开机地址和 key 都不变，客户端设置一次就行。
+做完以后，每次开机地址和 key 都不变，客户端设置一次就行。
 
 ---
 
@@ -104,7 +119,9 @@
 
 | Notebook | 内容 | 模型名 | 上下文 | 实测 |
 | --- | --- | --- | --- | --- |
-| `08_serve_qwen4` | [千问4 35B 无审查版](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8，能看图 | `qwen4-35b` | 1M | 未实测 |
+| `08_serve_qwen4` | [千问4 35B 无审查版](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8，能看图 | `qwen4-35b` | 1M | ✅ 175–235 tok/s；5 万 token 对话首字约 0.6 秒 |
+| `09_serve_qwen4_dflash2` | [dealignai 千问4 无审查版](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF) Q8 + **DFlash2 加速**（不影响质量，写代码/数学更快），能看图 | `qwen4-35b` | 1M | 未实测 |
+| `11_serve_qwen4_basalt` | **最快**：千问4 无审查版（[Shockem/kitaniai NVFP4](https://huggingface.co/Shockem/Qwen4-35B-A3B-Uncensored-NVFP4-Basalt)）+ [Basalt](https://github.com/jesdga95/basalt) 引擎 + DFlash2；4 位量化，中文质量略低于 Q8；**只能用 G4** | `qwen4-35b` | 1M | ✅ 短提示词：代码 670–717、数学 600–725、中文 270–280 tok/s；实际用 OpenCode（上下文 1–5 万）400–550，接近 1M 时 200–280；读长文 2.5–3.4 万 tok/s |
 | `07_serve_qwen4_h3image` | 千问4 35B + H3 Image 生图 | `qwen4-35b` | 512K | 未实测 |
 | `06_serve_27b_h3image` | 千问 3.8 27B + H3 Image 生图 | `qwen3.8-27b` | 128K | ✅ 对话 75 tok/s，16MP 出图 15 秒 |
 | `05_serve_dual` | Flash-Next 和 27B 两个模型，按模型名自动切换（同一时间只加载一个） | 两个都能用 | 1M / 512K | ✅ 切换 6–9 秒 |
@@ -129,7 +146,7 @@
 
 ## 8. 高级（可选）
 
-- 用命令行配置隧道：`scripts/setup_tunnel.sh`（会生成 Drive 里的 `models/secrets.json`，作用和 Colab Secrets 一样，Secrets 优先）。
+- 不想用 Colab Secrets，也可以在 Google Drive 里建 `My Drive/models/secrets.json`，写入同样三项（JSON 格式）；两者都有时 Secrets 优先。
 - 命令行聊天：`python3 chat.py`（读取同目录的 `.env`）。
 - 可调参数在各 notebook 第 3 步开头：上下文长度 `CTX`、同时处理的请求数 `PARALLEL`、量化版本 `QUANT` 等，旁边都有注释。
 
