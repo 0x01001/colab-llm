@@ -1,42 +1,42 @@
 #!/usr/bin/env bash
-# 一键配置 Colab 大模型的「固定访问地址 + API key」（Cloudflare 固定隧道）
+# Tự động thiết lập địa chỉ cố định và API key cho LLM trên Colab qua Cloudflare Tunnel
 #
-# 直接运行（不用下载仓库，Mac / Linux）：
+# Chạy trực tiếp trên Mac / Linux (không cần tải repo):
 #   bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scripts/setup_tunnel.sh)
-# 或者指定地址：
+# Hoặc chỉ định địa chỉ:
 #   bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scripts/setup_tunnel.sh) llm.example.com
 #
-# 前提：你的域名已经托管在 Cloudflare（README 第 2 节）。
-# 它会：安装 cloudflared → 浏览器登录 Cloudflare → 建隧道 → 把地址指向隧道 → 生成 key →
-#       打印三项内容，照着填进 Colab 左侧钥匙图标（Secrets）即可。
-# 想沿用自己的 key：LLM_API_KEY=你的key bash setup_tunnel.sh
-# 想换隧道名（同一个 Cloudflare 账号配多个地址时）：TUNNEL_NAME=别的名字 bash setup_tunnel.sh
-# Windows 用户：按 README 第 2 节「方式 B」在网页上操作，效果一样。
+# Điều kiện: tên miền của bạn đã được quản lý trên Cloudflare (mục 2 trong README).
+# Script sẽ cài cloudflared → đăng nhập Cloudflare qua trình duyệt → tạo tunnel → trỏ địa chỉ tới tunnel → tạo API key →
+#          in ra ba giá trị để bạn nhập vào Secrets (biểu tượng chìa khóa bên trái trong Colab).
+# Dùng lại API key của bạn: LLM_API_KEY=your-key bash setup_tunnel.sh
+# Đổi tên tunnel (khi dùng nhiều địa chỉ trên cùng tài khoản Cloudflare): TUNNEL_NAME=another-name bash setup_tunnel.sh
+# Trên Windows, làm theo cách B ở mục 2 trong README để thiết lập trên web với kết quả tương tự.
 set -euo pipefail
 
 TUNNEL_NAME="${TUNNEL_NAME:-colab-llm}"
 BIN_DIR="$HOME/.local/bin"
-DRY_RUN="${DRY_RUN:-0}"           # DRY_RUN=1：只检查和打印，不改 Cloudflare 上的任何东西
+DRY_RUN="${DRY_RUN:-0}"           # DRY_RUN=1: chỉ kiểm tra và in thông tin, không thay đổi gì trên Cloudflare
 
 say()  { printf '\n\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 ask()  { local a; read -r -p "$1" a < /dev/tty; printf '%s' "$a"; }
 
-# ---------- 1. 要配置的地址 ----------
+# ---------- 1. Địa chỉ cần thiết lập ----------
 HOST="${1:-}"
 if [[ -z "$HOST" ]]; then
-  echo "要用的固定地址是什么？写成「子域名.你的域名」，例如 llm.example.com"
-  HOST="$(ask '地址: ')"
+  echo "Bạn muốn dùng địa chỉ cố định nào? Nhập tên miền phụ, ví dụ: llm.example.com"
+  HOST="$(ask 'Địa chỉ: ')"
 fi
 HOST="${HOST#https://}"; HOST="${HOST#http://}"; HOST="${HOST%%/*}"
-[[ "$HOST" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "地址格式不对：$HOST（应该像 llm.example.com）"
+[[ "$HOST" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "Địa chỉ không đúng định dạng: $HOST (ví dụ hợp lệ: llm.example.com)"
 
-# ---------- 2. 安装 cloudflared ----------
+# ---------- 2. Cài cloudflared ----------
 export PATH="$BIN_DIR:$PATH"
 if ! command -v cloudflared >/dev/null; then
-  say "安装 cloudflared（Cloudflare 官方工具）..."
+  say "Đang cài cloudflared (công cụ chính thức của Cloudflare)..."
   OS="$(uname -s)"; ARCH="$(uname -m)"
-  case "$ARCH" in x86_64|amd64) ARCH=amd64 ;; arm64|aarch64) ARCH=arm64 ;; *) fail "不支持的 CPU：$ARCH" ;; esac
+  case "$ARCH" in x86_64|amd64) ARCH=amd64 ;; arm64|aarch64) ARCH=arm64 ;; *) fail "CPU không được hỗ trợ: $ARCH" ;; esac
   URL="https://github.com/cloudflare/cloudflared/releases/latest/download"
   mkdir -p "$BIN_DIR"
   if [[ "$OS" == Darwin ]]; then
@@ -50,50 +50,50 @@ if ! command -v cloudflared >/dev/null; then
   elif [[ "$OS" == Linux ]]; then
     curl -fsSL "$URL/cloudflared-linux-$ARCH" -o "$BIN_DIR/cloudflared"
   else
-    fail "这个脚本只支持 Mac 和 Linux。Windows 请按 README 在 Cloudflare 网页上操作。"
+    fail "Script này chỉ hỗ trợ Mac và Linux. Trên Windows, hãy làm theo hướng dẫn trong README để thiết lập trên trang web Cloudflare."
   fi
   chmod +x "$BIN_DIR/cloudflared" 2>/dev/null || true
-  command -v cloudflared >/dev/null || fail "cloudflared 安装失败"
+  command -v cloudflared >/dev/null || fail "Không thể cài cloudflared"
 fi
 echo "cloudflared: $(cloudflared --version 2>&1 | head -1)"
 
-# ---------- 3. 登录 Cloudflare（只需一次） ----------
+# ---------- 3. Đăng nhập Cloudflare (chỉ cần một lần) ----------
 if [[ ! -f "$HOME/.cloudflared/cert.pem" ]]; then
-  say "需要登录 Cloudflare：浏览器会打开授权页（没自动打开就复制下面的链接）"
-  echo "在页面里选中你的域名 ${HOST#*.} ，点 Authorize。"
-  [[ "$DRY_RUN" == 1 ]] && fail "DRY_RUN：还没登录，停在这里"
+  say "Bạn cần đăng nhập Cloudflare. Nếu trình duyệt không tự mở trang cấp quyền, hãy sao chép liên kết bên dưới."
+  echo "Trên trang cấp quyền, chọn tên miền ${HOST#*.} rồi nhấn Authorize."
+  [[ "$DRY_RUN" == 1 ]] && fail "DRY_RUN: chưa đăng nhập nên script sẽ dừng tại đây."
   cloudflared tunnel login
 fi
 
-# ---------- 4. 建隧道、把地址指向它 ----------
+# ---------- 4. Tạo tunnel và trỏ địa chỉ tới tunnel ----------
 if cloudflared tunnel info "$TUNNEL_NAME" >/dev/null 2>&1; then
-  echo "隧道 $TUNNEL_NAME 已存在，直接使用"
+  echo "Dùng lại tunnel $TUNNEL_NAME đã có."
 elif [[ "$DRY_RUN" == 1 ]]; then
-  echo "DRY_RUN：会创建隧道 $TUNNEL_NAME"
+  echo "DRY_RUN: sẽ tạo tunnel $TUNNEL_NAME"
 else
-  cloudflared tunnel create "$TUNNEL_NAME" >/dev/null && echo "已创建隧道 $TUNNEL_NAME"
+  cloudflared tunnel create "$TUNNEL_NAME" >/dev/null && echo "Đã tạo tunnel $TUNNEL_NAME"
 fi
 
 if [[ "$DRY_RUN" == 1 ]]; then
-  echo "DRY_RUN：会把 $HOST 指向隧道 $TUNNEL_NAME"
+  echo "DRY_RUN: sẽ trỏ $HOST tới tunnel $TUNNEL_NAME"
 else
   if ! OUT="$(cloudflared tunnel route dns "$TUNNEL_NAME" "$HOST" 2>&1)"; then
     echo "$OUT" | tail -2
     if echo "$OUT" | grep -qi "already exists"; then
-      [[ "$(ask "$HOST 已经有一条 DNS 记录，要改成指向这条隧道吗？原来的会被覆盖 [y/N] ")" =~ ^[Yy]$ ]] \
-        || fail "没有修改。换一个子域名再运行一次即可。"
+      [[ "$(ask "$HOST đã có bản ghi DNS. Bạn có muốn ghi đè bản ghi hiện tại để trỏ tới tunnel này không? [y/N] ")" =~ ^[Yy]$ ]] \
+        || fail "Không có thay đổi nào. Hãy chọn tên miền phụ khác rồi chạy lại."
       cloudflared tunnel route dns --overwrite-dns "$TUNNEL_NAME" "$HOST" 2>&1 | tail -1
     else
-      fail "绑定地址失败。常见原因：$HOST 的主域名不在你登录时选的那个 Cloudflare 账号里。"
+      fail "Không thể gắn địa chỉ. Nguyên nhân thường gặp: tên miền chính của $HOST không thuộc tài khoản Cloudflare bạn đã chọn khi đăng nhập."
     fi
   else
     echo "$OUT" | tail -1
   fi
 fi
 
-# ---------- 5. 隧道 token 和 API key ----------
+# ---------- 5. Tunnel token và API key ----------
 if [[ "$DRY_RUN" == 1 ]]; then
-  TOKEN="（DRY_RUN：这里会是 eyJ 开头的隧道 token）"
+  TOKEN="(DRY_RUN: đây sẽ là tunnel token bắt đầu bằng eyJ)"
 else
   TOKEN="$(cloudflared tunnel token "$TUNNEL_NAME")"
 fi
@@ -105,32 +105,32 @@ else
   KEY="$(head -c 33 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')"
 fi
 
-# ---------- 6. 输出 ----------
-say "✅ 完成！把下面三项填到 Colab 左侧钥匙图标（Secrets）里，名字要一模一样："
-printf '\n  %-16s %s\n' "名称" "值"
+# ---------- 6. Hiển thị kết quả ----------
+say "✅ Hoàn tất! Nhấn biểu tượng chìa khóa bên trái trong Colab (Secrets) và nhập ba mục sau, giữ nguyên tên từng mục:"
+printf '\n  %-16s %s\n' "Tên" "Giá trị"
 printf '  %-16s %s\n' "CF_TUNNEL_TOKEN" "$TOKEN"
 printf '  %-16s %s\n' "CF_HOSTNAME" "$HOST"
 printf '  %-16s %s\n' "LLM_API_KEY" "$KEY"
 cat <<EOF
 
-聊天软件里这样填（选「OpenAI 兼容」）：
-  API 地址: https://$HOST/v1
+Trong ứng dụng chat, chọn chế độ tương thích với OpenAI và nhập:
+  URL API : https://$HOST/v1
   API Key : $KEY
-  模型名  : 看你用的 notebook，README 第 1 节有表
+  Model   : Tùy theo notebook bạn dùng, xem bảng ở mục 1 trong README.
 
-⚠️ token 和 key 等于你这台服务的钥匙，不要发给别人、不要截图公开。
+⚠️ Token và API key cho phép truy cập dịch vụ của bạn. Không chia sẻ với người khác hoặc đăng công khai ảnh chụp màn hình chứa các giá trị này.
 EOF
 
-# 顺手存一份到本地，方便以后再看（只有你自己能读）
+# Lưu một bản trên máy để tra cứu sau (chỉ bạn có quyền đọc)
 OUTFILE="$HOME/.colab-llm-secrets.txt"
 if [[ "$DRY_RUN" != 1 ]]; then
   umask 077
   printf 'CF_TUNNEL_TOKEN=%s\nCF_HOSTNAME=%s\nLLM_API_KEY=%s\n' "$TOKEN" "$HOST" "$KEY" > "$OUTFILE"
-  echo "（这三项也存到了 $OUTFILE ）"
-  # 在仓库目录里运行时，顺便生成 chat.py 用的 .env
+  echo "Đã lưu ba mục này vào $OUTFILE"
+  # Khi chạy trong repo, tạo thêm file .env cho chat.py
   REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd || true)"
   if [[ -n "$REPO_DIR" && -f "$REPO_DIR/chat.py" ]]; then
     printf 'COLAB_LLM_URL=https://%s/v1\nCOLAB_LLM_KEY=%s\nCOLAB_LLM_MODEL=qwen4-35b\n' "$HOST" "$KEY" > "$REPO_DIR/.env"
-    echo "（也生成了 $REPO_DIR/.env，python3 chat.py 可以直接用）"
+    echo "Đã tạo $REPO_DIR/.env. Bạn có thể chạy ngay python3 chat.py."
   fi
 fi

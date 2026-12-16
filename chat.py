@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""在 Mac 上调用 Colab 里的 llama-server（OpenAI 兼容接口）。只用标准库。
+"""Gọi llama-server trên Colab từ máy Mac qua API tương thích với OpenAI. Chỉ dùng thư viện chuẩn.
 
-用法：
-  python3 chat.py              # 交互式多轮对话（输入 /clear 清空历史，/exit 退出）
-  python3 chat.py "你好"        # 单次提问
+Cách dùng:
+  python3 chat.py              # Trò chuyện nhiều lượt (/clear để xóa lịch sử, /exit để thoát)
+  python3 chat.py "Xin chào"   # Hỏi một lần
 
-连接信息从同目录的 .env 读取（Colab 第 5 个 cell 会打印出来）：
+Thông tin kết nối được đọc từ file .env cùng thư mục (cell thứ 5 trên Colab sẽ in ra các giá trị này):
   COLAB_LLM_URL=https://xxx.trycloudflare.com/v1
   COLAB_LLM_KEY=...
   COLAB_LLM_MODEL=qwen3.8-27b
@@ -29,7 +29,7 @@ def load_env():
                 os.environ.setdefault(k.strip().removeprefix("export ").strip(), v.strip())
     missing = [k for k in ("COLAB_LLM_URL", "COLAB_LLM_KEY") if not os.environ.get(k)]
     if missing:
-        sys.exit(f"缺少 {', '.join(missing)}：把 Colab 第 5 个 cell 的输出粘贴进 {env_file}")
+        sys.exit(f"Thiếu {', '.join(missing)}: dán output của cell thứ 5 trên Colab vào {env_file}")
     return (os.environ["COLAB_LLM_URL"].rstrip("/"), os.environ["COLAB_LLM_KEY"],
             os.environ.get("COLAB_LLM_MODEL", "qwen3.8-27b"))
 
@@ -41,7 +41,7 @@ def stream_chat(url, key, model, messages, max_tokens=4096):
                          "max_tokens": max_tokens,
                          "stream_options": {"include_usage": True}}).encode(),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}",
-                 "User-Agent": "colab-llm-chat/1.0"},  # Cloudflare 会拦截默认的 Python-urllib UA（error 1010）
+                 "User-Agent": "colab-llm-chat/1.0"},  # Cloudflare chặn User-Agent mặc định của Python-urllib (lỗi 1010)
     )
     t0, first, n, answer, in_think = time.time(), None, 0, [], False
     with urllib.request.urlopen(req, timeout=600) as resp:
@@ -59,7 +59,7 @@ def stream_chat(url, key, model, messages, max_tokens=4096):
                     first = time.time()
                 if think:
                     if not in_think:
-                        print("\033[2m[思考] ", end="")
+                        print("\033[2m[Đang suy luận] ", end="")
                         in_think = True
                     print(think, end="", flush=True)
                 if text:
@@ -71,7 +71,7 @@ def stream_chat(url, key, model, messages, max_tokens=4096):
     if in_think:
         print("\033[0m")
     dt = time.time() - (first or t0)
-    print(f"\n\033[2m--- 首字 {(first or t0) - t0:.2f}s | {n} tokens | {n / dt if dt else 0:.1f} tok/s ---\033[0m")
+    print(f"\n\033[2m--- Token đầu tiên sau {(first or t0) - t0:.2f}s | {n} tokens | {n / dt if dt else 0:.1f} tok/s ---\033[0m")
     return "".join(answer)
 
 
@@ -82,7 +82,7 @@ def main():
             stream_chat(url, key, model, [{"role": "user", "content": " ".join(sys.argv[1:])}])
             return
         history = []
-        print(f"已连接 {url}（{model}）。/clear 清空历史，/exit 退出。")
+        print(f"Đã kết nối tới {url} ({model}). Gõ /clear để xóa lịch sử, /exit để thoát.")
         while True:
             try:
                 q = input("\n> ").strip()
@@ -92,7 +92,7 @@ def main():
                 break
             if q == "/clear":
                 history = []
-                print("历史已清空")
+                print("Đã xóa lịch sử trò chuyện.")
                 continue
             if not q:
                 continue
@@ -100,9 +100,9 @@ def main():
             history.append({"role": "assistant", "content": stream_chat(url, key, model, history)})
     except urllib.error.HTTPError as e:
         sys.exit(f"HTTP {e.code}: {e.read().decode()[:300]}"
-                 + ("\n（401 = key 不对；Colab 重新运行第 3 步后 key 会变，要更新 .env）" if e.code == 401 else ""))
+                 + ("\n(401 = API key không đúng. Khi chạy lại bước 3 trên Colab, API key sẽ thay đổi. Hãy cập nhật .env.)" if e.code == 401 else ""))
     except urllib.error.URLError as e:
-        sys.exit(f"连不上 {url}: {e.reason}\n（Colab 运行时断了，或隧道地址变了，重新运行第 5 步并更新 .env）")
+        sys.exit(f"Không thể kết nối tới {url}: {e.reason}\n(Runtime Colab đã ngắt kết nối hoặc địa chỉ tunnel đã thay đổi. Hãy chạy lại bước 5 và cập nhật .env.)")
 
 
 if __name__ == "__main__":

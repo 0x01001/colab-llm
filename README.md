@@ -1,159 +1,159 @@
 # colab-llm
 
-在 Google Colab 的 GPU 上跑大模型，得到一个 **OpenAI 兼容的地址 + API key**，在任何聊天软件（Cherry Studio、Chatbox、Open WebUI、Magpie……）里直接用。
-可以配一个**自己的固定域名**，每次开机地址和 key 都不变。
+Chạy mô hình lớn trên GPU của Google Colab, nhận về một **địa chỉ tương thích OpenAI + API key**, dùng trực tiếp trong mọi ứng dụng chat (Cherry Studio, Chatbox, Open WebUI, Magpie…).
+Có thể cấu hình **tên miền cố định của riêng bạn**, mỗi lần bật máy địa chỉ và key đều không đổi.
 
 ---
 
-## 1. 选一个 notebook
+## 1. Chọn một notebook
 
-| 我想要 | 用这个 | 模型名（填到客户端） |
+| Tôi muốn | Dùng notebook này | Tên model (điền vào client) |
 | --- | --- | --- |
-| **最快**（只能用 G4） | `11_serve_qwen4_basalt.ipynb` | `qwen4-35b` |
-| **质量最好**（G4 / H100 都行） | `09_serve_qwen4_dflash2.ipynb` | `qwen4-35b` |
-| 聊天 + **生图** | `07_serve_qwen4_h3image.ipynb` | `qwen4-35b`（生图见第 5 节） |
-| 多人同时用 | `03_serve_flash_next.ipynb` | `qwen3.8-flash-next` |
-| 其他组合 | 见第 6 节「全部 notebook」 | |
+| **Nhanh nhất** (chỉ dùng được G4) | `11_serve_qwen4_basalt.ipynb` | `qwen4-35b` |
+| **Chất lượng tốt nhất** (G4 / H100 đều được) | `09_serve_qwen4_dflash2.ipynb` | `qwen4-35b` |
+| Chat + **tạo ảnh** | `07_serve_qwen4_h3image.ipynb` | `qwen4-35b` (tạo ảnh xem mục 5) |
+| Nhiều người dùng cùng lúc | `03_serve_flash_next.ipynb` | `qwen3.8-flash-next` |
+| Tổ hợp khác | Xem mục 6 «Tất cả notebook» | |
 
-都需要 **Colab Pro / Pro+**，运行时选 **G4**（96GB 显存）。
+Tất cả đều cần **Colab Pro / Pro+**, runtime chọn **G4** (96GB VRAM).
 
 ---
 
-## 2. 第一次使用前（只做一次）
+## 2. Trước lần dùng đầu tiên (chỉ làm một lần)
 
-### 方式 A：不配域名（最简单，什么都不用准备）
+### Cách A: không cấu hình tên miền (đơn giản nhất, không cần chuẩn bị gì)
 
-直接跳到第 3 节。每次开机会得到一个**临时地址**（`xxx.trycloudflare.com`）和一个随机 key，notebook 会打印出来，每次都不一样，需要重新填到客户端。
+Chuyển thẳng tới mục 3. Mỗi lần bật máy sẽ nhận được một **địa chỉ tạm thời** (`xxx.trycloudflare.com`) và một key ngẫu nhiên, notebook sẽ in ra; mỗi lần đều khác nhau nên phải điền lại vào client.
 
-### 方式 B：配自己的固定域名和 key —— 一条命令（Mac / Linux，推荐）
+### Cách B: cấu hình tên miền và key cố định — một lệnh duy nhất (Mac / Linux, khuyên dùng)
 
-需要：一个**已经托管在 Cloudflare 的域名**（在 Cloudflare 添加网站，按提示把域名的 DNS 服务器改成 Cloudflare 的即可）。
+Cần: một **tên miền đã được quản lý trên Cloudflare** (thêm website trên Cloudflare, làm theo hướng dẫn để đổi DNS server của tên miền sang Cloudflare là xong).
 
-打开「终端」，粘贴下面这一行回车，按提示输入想要的地址（如 `llm.example.com`）：
+Mở «Terminal», dán dòng dưới đây rồi nhấn Enter, nhập địa chỉ mong muốn theo hướng dẫn (ví dụ `llm.example.com`):
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/crhywun/colab-llm/main/scripts/setup_tunnel.sh)
 ```
 
-它会自动安装 Cloudflare 的工具、打开浏览器让你登录 Cloudflare（选中你的域名点 Authorize），然后建好隧道、生成 key，
-最后打印三项内容——照着填进 Colab 的 Secrets（见下面方式 C 的第 3 步）就完成了。
-这三项也会存一份在 `~/.colab-llm-secrets.txt`，以后忘了可以再看。
+Script sẽ tự cài công cụ của Cloudflare, mở trình duyệt để bạn đăng nhập Cloudflare (chọn tên miền của bạn rồi bấm Authorize), sau đó tạo tunnel, sinh key,
+cuối cùng in ra ba giá trị — điền chúng vào Secrets của Colab (xem bước 3 của cách C bên dưới) là xong.
+Ba giá trị này cũng được lưu một bản ở `~/.colab-llm-secrets.txt`, sau này quên có thể xem lại.
 
-### 方式 C：配自己的固定域名和 key —— 全程网页操作（Windows 也能用）
+### Cách C: cấu hình tên miền và key cố định — thao tác hoàn toàn trên web (dùng được cả trên Windows)
 
-同样需要一个托管在 Cloudflare 的域名。
+Cũng cần một tên miền được quản lý trên Cloudflare.
 
-**第 1 步：在 Cloudflare 建一条隧道**
+**Bước 1: Tạo một tunnel trên Cloudflare**
 
-1. 登录 [Cloudflare 控制台](https://dash.cloudflare.com) → 左侧 **Zero Trust**（第一次进会让你选免费套餐）。
-2. 左侧 **网络（Networks）→ 隧道（Tunnels）→ 创建隧道（Create a tunnel）**。
-3. 类型选 **Cloudflared**，名字随便起（如 `colab-llm`），保存。
-4. 下一页「选择环境」会显示一段安装命令，**不用运行它**，只需要复制里面那串很长的、以 `eyJ` 开头的字符——这就是**隧道 token**，先记在记事本里。
-5. 点下一步，添加**公共主机名**（新版界面叫 Published application routes）：
-   - 子域：比如 `llm`
-   - 域：选你的域名
-   - 服务类型：**HTTP**
-   - URL：**`localhost:8000`**
-6. 保存。你的固定地址就是 `https://llm.你的域名`。
+1. Đăng nhập [bảng điều khiển Cloudflare](https://dash.cloudflare.com) → bên trái chọn **Zero Trust** (lần đầu vào sẽ được yêu cầu chọn gói miễn phí).
+2. Bên trái chọn **Networks → Tunnels → Create a tunnel**.
+3. Loại chọn **Cloudflared**, đặt tên tùy ý (ví dụ `colab-llm`), lưu lại.
+4. Trang tiếp theo «Choose your environment» sẽ hiện một lệnh cài đặt, **không cần chạy lệnh đó**, chỉ cần sao chép chuỗi ký tự rất dài bắt đầu bằng `eyJ` bên trong — đây chính là **tunnel token**, tạm ghi vào Notepad.
+5. Bấm Next, thêm **Public hostname** (giao diện mới gọi là Published application routes):
+   - Subdomain: ví dụ `llm`
+   - Domain: chọn tên miền của bạn
+   - Service type: **HTTP**
+   - URL: **`localhost:8000`**
+6. Lưu lại. Địa chỉ cố định của bạn là `https://llm.tên-miền-của-bạn`.
 
-**第 2 步：想一个 API key**
+**Bước 2: Nghĩ ra một API key**
 
-随便一串足够长的字符就行（比如用密码管理器生成 32 位随机字符）。这就是以后客户端里填的 key，也是生图网页的登录密码。
+Một chuỗi ký tự đủ dài bất kỳ là được (ví dụ dùng trình quản lý mật khẩu để sinh 32 ký tự ngẫu nhiên). Đây là key bạn sẽ điền trong client sau này, đồng thời là mật khẩu đăng nhập trang web tạo ảnh.
 
-**第 3 步：填到 Colab 的 Secrets 里**
+**Bước 3: Điền vào Secrets của Colab**
 
-1. 打开 [Colab](https://colab.research.google.com)，随便打开一个 notebook，点左侧的**钥匙图标（Secrets）**。
-2. 点「添加新密钥」，添加下面三项（名字必须一模一样）：
+1. Mở [Colab](https://colab.research.google.com), mở một notebook bất kỳ, bấm vào **biểu tượng chìa khóa (Secrets)** ở bên trái.
+2. Bấm «Add new secret», thêm ba mục sau (tên phải giống hệt):
 
-   | 名称 | 值 |
+   | Tên | Giá trị |
    | --- | --- |
-   | `CF_TUNNEL_TOKEN` | 第 1 步复制的 `eyJ...` 那串 |
-   | `CF_HOSTNAME` | 你的地址，不带 `https://`，如 `llm.example.com` |
-   | `LLM_API_KEY` | 第 2 步想好的 key |
+   | `CF_TUNNEL_TOKEN` | Chuỗi `eyJ...` đã sao chép ở bước 1 |
+   | `CF_HOSTNAME` | Địa chỉ của bạn, không có `https://`, ví dụ `llm.example.com` |
+   | `LLM_API_KEY` | Key đã nghĩ ra ở bước 2 |
 
-3. Secrets 跟着你的 Google 账号走，所有 notebook 都能用。**每个 notebook 第一次运行时会弹窗问是否允许访问 Secrets，点「授予访问权限」**（或在钥匙面板里把对应项的「笔记本访问权限」打开）。
+3. Secrets gắn với tài khoản Google của bạn, mọi notebook đều dùng được. **Mỗi notebook khi chạy lần đầu sẽ hiện hộp thoại hỏi có cho phép truy cập Secrets không, hãy bấm «Grant access»** (hoặc bật «Notebook access» cho từng mục tương ứng trong bảng chìa khóa).
 
-做完以后，每次开机地址和 key 都不变，客户端设置一次就行。
-
----
-
-## 3. 每次使用（3 步）
-
-1. **打开 notebook**：在 Colab 里「文件 → 上传笔记本」，选本仓库 `notebooks/` 里的文件（上传过一次以后，在「最近」里就能找到）。
-2. **选显卡并全部运行**：菜单「代码执行程序 → 更改运行时类型」选 **G4** → 再点「代码执行程序 → **全部运行**」。
-   - 中途会弹两次窗：允许访问 Google Drive、允许访问 Secrets，都点同意。
-   - 第一次运行要下载模型、编译程序，大约 **15–20 分钟**；编译结果存在 Drive，下次快很多。
-3. **复制地址**：运行到「隧道」那一步时会打印地址（显示 `✅ 固定地址 + 固定 key` 说明方式 B 配好了）。把它填到客户端（见第 4 节）。
-
-注意：
-- **最后一个格子（监控）会一直在运行，不要停它**，也不要关掉这个网页标签——它负责防止 Colab 因为「空闲」把机器收回。
-- **用完记得关机**：先点最后一个格子左边的停止按钮，再点菜单「代码执行程序 → **断开连接并删除运行时**」。G4 开着每小时约 11 个计算单元。
+Làm xong, mỗi lần bật máy địa chỉ và key đều không đổi, chỉ cần cài đặt client một lần.
 
 ---
 
-## 4. 在聊天软件里使用
+## 3. Mỗi lần sử dụng (3 bước)
 
-在客户端里新建一个「**OpenAI 兼容**」的服务商：
+1. **Mở notebook**: trong Colab chọn «File → Upload notebook», chọn file trong thư mục `notebooks/` của repo này (đã tải lên một lần thì sau này tìm thấy trong mục «Recent»).
+2. **Chọn GPU và chạy tất cả**: menu «Runtime → Change runtime type» chọn **G4** → rồi bấm «Runtime → **Run all**».
+   - Giữa chừng sẽ hiện hai hộp thoại: cho phép truy cập Google Drive, cho phép truy cập Secrets, đều bấm đồng ý.
+   - Lần chạy đầu tiên phải tải model, biên dịch chương trình, mất khoảng **15–20 phút**; kết quả biên dịch được lưu trên Drive, lần sau nhanh hơn nhiều.
+3. **Sao chép địa chỉ**: khi chạy tới bước tunnel, notebook sẽ in ra địa chỉ (hiện dòng `✅` báo địa chỉ cố định + key cố định nghĩa là cách B/C đã cấu hình xong). Điền địa chỉ đó vào client (xem mục 4).
 
-| 填什么 | 值 |
+Lưu ý:
+- **Cell cuối cùng (giám sát) sẽ chạy liên tục, đừng dừng nó**, cũng đừng đóng tab trình duyệt này — nó có nhiệm vụ ngăn Colab thu hồi máy vì «không hoạt động».
+- **Dùng xong nhớ tắt máy**: trước tiên bấm nút dừng bên trái cell cuối cùng, rồi chọn menu «Runtime → **Disconnect and delete runtime**». G4 bật mỗi giờ tốn khoảng 11 compute unit.
+
+---
+
+## 4. Sử dụng trong ứng dụng chat
+
+Trong client, tạo một nhà cung cấp kiểu «**OpenAI compatible**»:
+
+| Điền gì | Giá trị |
 | --- | --- |
-| API 地址（Base URL） | `https://你的地址/v1` |
-| API Key | 你的 key（方式 A 用 notebook 打印的那个） |
-| 模型名 | 第 1 节表里对应的模型名 |
+| API address (Base URL) | `https://địa-chỉ-của-bạn/v1` |
+| API Key | Key của bạn (cách A dùng key do notebook in ra) |
+| Tên model | Tên model tương ứng trong bảng ở mục 1 |
 
-建议开启「流式输出」。
-
----
-
-## 5. 生图（06 / 07）
-
-06、07 同时开了 MiniMax H3 Image 生图，和聊天用**同一个地址、同一个 key**：
-
-- **网页上画图**：浏览器打开 `https://你的地址`，用户名填 `h3`，密码填你的 key，就是 ComfyUI 的界面。
-- **程序调用**：ComfyUI 的接口（`/prompt`、`/history`、`/view`、`/upload/image`），请求头带 `Authorization: Bearer 你的key`。
-- 16MP（如 3072×5472）一张约 15 秒，画图时聊天不受影响（06 实测）。
+Nên bật «stream output» (phát trực tuyến).
 
 ---
 
-## 6. 全部 notebook
+## 5. Tạo ảnh (06 / 07)
 
-| Notebook | 内容 | 模型名 | 上下文 | 实测 |
+06, 07 đồng thời bật tạo ảnh MiniMax H3 Image, dùng **cùng địa chỉ, cùng key** với chat:
+
+- **Vẽ ảnh trên web**: mở `https://địa-chỉ-của-bạn` trên trình duyệt, tên người dùng điền `h3`, mật khẩu điền key của bạn, sẽ thấy giao diện ComfyUI.
+- **Gọi bằng chương trình**: dùng API của ComfyUI (`/prompt`, `/history`, `/view`, `/upload/image`), header của request kèm `Authorization: Bearer key-của-bạn`.
+- 16MP (ví dụ 3072×5472) mỗi ảnh khoảng 15 giây, chat không bị ảnh hưởng khi đang vẽ ảnh (đã đo thực tế với 06).
+
+---
+
+## 6. Tất cả notebook
+
+| Notebook | Nội dung | Tên model | Context | Đo thực tế |
 | --- | --- | --- | --- | --- |
-| `08_serve_qwen4` | [千问4 35B 无审查版](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8，能看图 | `qwen4-35b` | 1M | ✅ 175–235 tok/s；5 万 token 对话首字约 0.6 秒 |
-| `09_serve_qwen4_dflash2` | [dealignai 千问4 无审查版](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF) Q8 + **DFlash2 加速**（不影响质量，写代码/数学更快），能看图 | `qwen4-35b` | 1M | 未实测 |
-| `11_serve_qwen4_basalt` | **最快**：千问4 无审查版（[Shockem/kitaniai NVFP4](https://huggingface.co/Shockem/Qwen4-35B-A3B-Uncensored-NVFP4-Basalt)）+ [Basalt](https://github.com/jesdga95/basalt) 引擎 + DFlash2；4 位量化，中文质量略低于 Q8；**只能用 G4** | `qwen4-35b` | 1M | ✅ 短提示词：代码 670–717、数学 600–725、中文 270–280 tok/s；实际用 OpenCode（上下文 1–5 万）400–550，接近 1M 时 200–280；读长文 2.5–3.4 万 tok/s |
-| `07_serve_qwen4_h3image` | 千问4 35B + H3 Image 生图 | `qwen4-35b` | 512K | 未实测 |
-| `06_serve_27b_h3image` | 千问 3.8 27B + H3 Image 生图 | `qwen3.8-27b` | 128K | ✅ 对话 75 tok/s，16MP 出图 15 秒 |
-| `05_serve_dual` | Flash-Next 和 27B 两个模型，按模型名自动切换（同一时间只加载一个） | 两个都能用 | 1M / 512K | ✅ 切换 6–9 秒 |
-| `03_serve_flash_next` | [千问 3.8 Flash-Next 无审查版](https://huggingface.co/SC117/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF)（180B MoE），4 人可同时用 | `qwen3.8-flash-next` | 1M | ✅ 约 105 tok/s |
-| `02_serve` | [千问 3.8 27B 无审查版](https://huggingface.co/JonathanColetti/Qwen3.8-27B-Uncensored-GGUF) Q8，能看图；也能用 A100 | `qwen3.8-27b` | 512K | ✅ 约 75 tok/s |
-| `04_serve_glm_strata` | [GLM-5.3-Flash](https://huggingface.co/peasantsmith/GLM-5.3-Flash-Maya-GGUF) + 去审查插件，一次只处理一个请求，思考很长 | `glm-5.3-flash` | 512K | ✅ 约 45 tok/s，读长输入慢 |
-| `01_download_to_drive` | 旧工具：把模型存到 Drive。现在的 notebook 都直接从 Hugging Face 下载，用不到了 | | | |
+| `08_serve_qwen4` | [Qwen4 35B bản không kiểm duyệt](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored-GGUF) Q8, xem được ảnh | `qwen4-35b` | 1M | ✅ 175–235 tok/s; hội thoại 50 nghìn token, token đầu tiên khoảng 0,6 giây |
+| `09_serve_qwen4_dflash2` | [Qwen4 bản không kiểm duyệt của dealignai](https://huggingface.co/dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF) Q8 + **tăng tốc DFlash2** (không ảnh hưởng chất lượng, viết code/toán nhanh hơn), xem được ảnh | `qwen4-35b` | 1M | Chưa đo |
+| `11_serve_qwen4_basalt` | **Nhanh nhất**: Qwen4 bản không kiểm duyệt ([Shockem/kitaniai NVFP4](https://huggingface.co/Shockem/Qwen4-35B-A3B-Uncensored-NVFP4-Basalt)) + engine [Basalt](https://github.com/jesdga95/basalt) + DFlash2; lượng tử hóa 4 bit, chất lượng tiếng Trung hơi thấp hơn Q8; **chỉ dùng được G4** | `qwen4-35b` | 1M | ✅ Prompt ngắn: code 670–717, toán 600–725, tiếng Trung 270–280 tok/s; dùng thực tế với OpenCode (context 10–50 nghìn) 400–550, gần 1M thì 200–280; đọc văn bản dài 25–34 nghìn tok/s |
+| `07_serve_qwen4_h3image` | Qwen4 35B + tạo ảnh H3 Image | `qwen4-35b` | 512K | Chưa đo |
+| `06_serve_27b_h3image` | Qwen 3.8 27B + tạo ảnh H3 Image | `qwen3.8-27b` | 128K | ✅ Chat 75 tok/s, ảnh 16MP mất 15 giây |
+| `05_serve_dual` | Hai model Flash-Next và 27B, tự chuyển theo tên model (mỗi lúc chỉ tải một model) | Dùng được cả hai | 1M / 512K | ✅ Chuyển đổi 6–9 giây |
+| `03_serve_flash_next` | [Qwen 3.8 Flash-Next bản không kiểm duyệt](https://huggingface.co/SC117/Qwen3.8-Flash-Next-GSQ-RCO-abliterated-GGUF) (180B MoE), 4 người dùng cùng lúc được | `qwen3.8-flash-next` | 1M | ✅ Khoảng 105 tok/s |
+| `02_serve` | [Qwen 3.8 27B bản không kiểm duyệt](https://huggingface.co/JonathanColetti/Qwen3.8-27B-Uncensored-GGUF) Q8, xem được ảnh; dùng được cả A100 | `qwen3.8-27b` | 512K | ✅ Khoảng 75 tok/s |
+| `04_serve_glm_strata` | [GLM-5.3-Flash](https://huggingface.co/peasantsmith/GLM-5.3-Flash-Maya-GGUF) + plugin bỏ kiểm duyệt, mỗi lần chỉ xử lý một request, suy nghĩ rất dài | `glm-5.3-flash` | 512K | ✅ Khoảng 45 tok/s, đọc input dài chậm |
+| `01_download_to_drive` | Công cụ cũ: lưu model vào Drive. Các notebook hiện tại đều tải trực tiếp từ Hugging Face nên không còn cần nữa | | | |
 
-`05_bench_*.json`、`05_gpqa50_*.jsonl` 是测试记录（速度测试、GPQA 抽样 50 题）。
-
----
-
-## 7. 常见问题
-
-- **申请不到 G4（Service Unavailable）**：G4 经常排满，过几分钟再试；一直不行可以用 `02_serve`（A100 也能跑）。
-- **客户端报 530 / 连不上**：机器没开或已被 Colab 收回，重新「全部运行」。
-- **打开 notebook 报 "invalid authentication credentials"**：浏览器登录了多个 Google 账号，Colab 用错了账号。用无痕窗口只登录一个账号，或者用「文件 → 上传笔记本」。
-- **长文档请求被断开**：notebook 已内置保活，一般不会断；客户端请开「流式输出」。
-- **Colab 最长约 24 小时**，也可能提前被收回，重新运行即可（固定地址和 key 不变）。
+`05_bench_*.json`, `05_gpqa50_*.jsonl` là bản ghi kiểm thử (đo tốc độ, 50 câu GPQA lấy mẫu).
 
 ---
 
-## 8. 高级（可选）
+## 7. Câu hỏi thường gặp
 
-- 不想用 Colab Secrets，也可以在 Google Drive 里建 `My Drive/models/secrets.json`，写入同样三项（JSON 格式）；两者都有时 Secrets 优先。
-- 命令行聊天：`python3 chat.py`（读取同目录的 `.env`）。
-- 可调参数在各 notebook 第 3 步开头：上下文长度 `CTX`、同时处理的请求数 `PARALLEL`、量化版本 `QUANT` 等，旁边都有注释。
+- **Không xin được G4 (Service Unavailable)**: G4 thường xuyên kín chỗ, đợi vài phút rồi thử lại; mãi không được thì có thể dùng `02_serve` (A100 cũng chạy được).
+- **Client báo 530 / không kết nối được**: máy chưa bật hoặc đã bị Colab thu hồi, hãy «Run all» lại.
+- **Mở notebook báo "invalid authentication credentials"**: trình duyệt đăng nhập nhiều tài khoản Google, Colab dùng nhầm tài khoản. Dùng cửa sổ ẩn danh chỉ đăng nhập một tài khoản, hoặc dùng «File → Upload notebook».
+- **Request tài liệu dài bị ngắt**: notebook đã tích hợp keep-alive, thường không bị ngắt; hãy bật «stream output» trong client.
+- **Colab tối đa khoảng 24 giờ**, cũng có thể bị thu hồi sớm hơn, chỉ cần chạy lại (địa chỉ cố định và key không đổi).
 
 ---
 
-## 注意和安全
+## 8. Nâng cao (tùy chọn)
 
-- 这些是去除了拒答的社区模型，输出不经过安全过滤，请自行遵守法律和模型许可（H3 系列受 MiniMax H3 社区许可证约束）。
-- 隧道 token 能控制你的域名指向哪里，key 能直接调用你的模型：**都不要发给别人、不要提交到 GitHub**（`.env`、`secrets.json` 已在 `.gitignore` 里）。
-- token 泄露了：在 Cloudflare 隧道页面删除这条隧道，重新建一条，把新 token 填回 Colab Secrets。
+- Không muốn dùng Colab Secrets thì cũng có thể tạo `My Drive/models/secrets.json` trong Google Drive, ghi cùng ba mục đó (định dạng JSON); khi có cả hai thì Secrets được ưu tiên.
+- Chat bằng dòng lệnh: `python3 chat.py` (đọc `.env` cùng thư mục).
+- Các tham số có thể chỉnh nằm ở đầu bước 3 của mỗi notebook: độ dài context `CTX`, số request xử lý đồng thời `PARALLEL`, phiên bản lượng tử hóa `QUANT`…, bên cạnh đều có chú thích.
+
+---
+
+## Lưu ý và bảo mật
+
+- Đây là các model cộng đồng đã bị gỡ bỏ cơ chế từ chối trả lời, output không qua bộ lọc an toàn, hãy tự tuân thủ pháp luật và giấy phép của model (dòng H3 chịu ràng buộc của MiniMax H3 Community License).
+- Tunnel token có thể điều khiển tên miền của bạn trỏ tới đâu, key có thể gọi trực tiếp model của bạn: **đừng gửi cho người khác, đừng commit lên GitHub** (`.env`, `secrets.json` đã có trong `.gitignore`).
+- Nếu token bị lộ: xóa tunnel này trên trang Tunnels của Cloudflare, tạo tunnel mới, rồi điền token mới vào Colab Secrets.
